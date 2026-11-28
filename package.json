@@ -1,0 +1,32 @@
+{
+  "name": "deepseek",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "^7.10.10",
+    "@google/genai": "^3.6.1",
+    "axios": "^1.21.1",
+    "mongoose": "^9.13.1",
+    "next": "16.1.1",
+    "openai": "^6.49.0",
+    "prismjs": "^1.30.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-hot-toast": "^2.6.1",
+    "react-markdown": "^10.1.0",
+    "svix": "^1.99.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "babel-plugin-react-compiler": "1.0.0",
+    "eslint": "^9",
+    "eslint-config-next": "16.1.1",
+    "tailwindcss": "^4"
+  }
+}
