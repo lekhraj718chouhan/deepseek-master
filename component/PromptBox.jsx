@@ -8,7 +8,7 @@ import toast from "react-hot-toast";
 
 const PromptBox = ({ setIsLoading, isLoading }) => {
   const [prompt, setPrompt] = useState("");
-  const { user, chats, setChats, selectedChat, setSelectedChat } = useAppContext();
+  const { user, setChats, selectedChat, setSelectedChat } = useAppContext();
 
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -18,24 +18,29 @@ const PromptBox = ({ setIsLoading, isLoading }) => {
   };
 
   const sendPrompt = async (e) => {
+    e.preventDefault();
+
     const promptCopy = prompt;
+    let userPrompt = null;
 
     try {
-      e.preventDefault();
       if (!user) return toast.error("Login to send message");
       if (isLoading) return toast.error("Wait for the previous prompt response");
-      if (!prompt.trim() || !selectedChat) return;
+      if (!promptCopy.trim()) return;
+      if (!selectedChat?._id) {
+        return toast.error("No chat selected. Click New Chat first.");
+      }
 
       setIsLoading(true);
       setPrompt("");
 
-      const userPrompt = {
+      userPrompt = {
         role: "user",
-        content: prompt,
+        content: promptCopy,
         timestamp: Date.now(),
       };
 
-      // Optimistically add user message to chats and selectedChat
+      // Optimistically add the user message
       setChats((prevChats) =>
         prevChats.map((chat) =>
           chat._id === selectedChat._id
@@ -49,10 +54,12 @@ const PromptBox = ({ setIsLoading, isLoading }) => {
         messages: [...prev.messages, userPrompt],
       }));
 
-      // Send prompt to your Gemini AI route
+      console.log("Sending chatId:", selectedChat._id);
+
+      // Send prompt to the Gemini AI route
       const { data } = await axios.post("/api/chat/ai", {
         chatId: selectedChat._id,
-        prompt,
+        prompt: promptCopy,
       });
 
       if (data.success) {
@@ -66,38 +73,62 @@ const PromptBox = ({ setIsLoading, isLoading }) => {
 
         const message = data.data.content;
         const messageTokens = message.split(" ");
-        let assistantMessage = {
+        const assistantMessage = {
           role: "assistant",
           content: "",
           timestamp: Date.now(),
         };
 
-        // Add empty assistant message placeholder first
+        // Add an empty assistant message placeholder first
         setSelectedChat((prev) => ({
           ...prev,
           messages: [...prev.messages, assistantMessage],
         }));
 
-        // Animate word-by-word typing effect
+        // Word-by-word typing effect
         for (let i = 0; i < messageTokens.length; i++) {
           setTimeout(() => {
-            assistantMessage.content = messageTokens.slice(0, i + 1).join(" ");
-            setSelectedChat((prev) => {
-              const updatedMessages = [
-                ...prev.messages.slice(0, -1),
-                { ...assistantMessage },
-              ];
-              return { ...prev, messages: updatedMessages };
-            });
+            const partial = {
+              ...assistantMessage,
+              content: messageTokens.slice(0, i + 1).join(" "),
+            };
+            setSelectedChat((prev) => ({
+              ...prev,
+              messages: [...prev.messages.slice(0, -1), partial],
+            }));
           }, i * 100);
         }
       } else {
-        toast.error(data.message);
-        setPrompt(promptCopy);
+        throw new Error(data.error || data.message || "Request failed");
       }
     } catch (error) {
-      toast.error(error.message);
+      const serverMessage =
+        error.response?.data?.error ||
+        error.response?.data?.message ||
+        error.message;
+
+      console.error("Send error:", error.response?.data || error.message);
+      toast.error(serverMessage);
       setPrompt(promptCopy);
+
+      // Remove the optimistic user message since it was not saved
+      if (userPrompt && selectedChat?._id) {
+        const isSame = (m) => m.timestamp === userPrompt.timestamp;
+
+        setChats((prevChats) =>
+          prevChats.map((chat) =>
+            chat._id === selectedChat._id
+              ? { ...chat, messages: chat.messages.filter((m) => !isSame(m)) }
+              : chat
+          )
+        );
+
+        setSelectedChat((prev) =>
+          prev
+            ? { ...prev, messages: prev.messages.filter((m) => !isSame(m)) }
+            : prev
+        );
+      }
     } finally {
       setIsLoading(false);
     }
@@ -107,7 +138,7 @@ const PromptBox = ({ setIsLoading, isLoading }) => {
     <form
       onSubmit={sendPrompt}
       className={`w-full ${
-        selectedChat?.messages.length > 0 ? "max-w-3xl" : "max-w-2xl"
+        selectedChat?.messages?.length > 0 ? "max-w-3xl" : "max-w-2xl"
       } bg-[#404045] p-4 rounded-3xl mt-4 transition-all`}
     >
       <textarea
